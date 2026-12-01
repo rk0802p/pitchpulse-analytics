@@ -291,3 +291,44 @@ test('similarPlayers endpoint accepts n param and returns metrics_used and pool_
   }
 });
 
+test('searchPlayers supports multi-word boolean queries, negative filters, role synonyms, unordered positions, and typo fallback', () => {
+  const { searchPlayers } = require('./analytics');
+  // Multi-word query combining player + club
+  const salah = searchPlayers({ season: '2024-2025', search: 'Salah Liverpool', limit: 5 });
+  assert.ok(salah.total >= 1);
+  assert.ok(salah.items[0].Player.includes('Salah'));
+  assert.equal(salah.items[0].Squad, 'Liverpool');
+
+  // Role synonyms & age-tier tokens
+  const wingers = searchPlayers({ season: '2024-2025', search: 'winger', minMinutes: 500, limit: 20 });
+  assert.ok(wingers.total > 50);
+  for (const p of wingers.items) {
+    assert.ok(String(p.Pos || '').includes('FW'), `Expected FW in Pos for winger, got ${p.Pos}`);
+  }
+
+  const strikers = searchPlayers({ season: '2024-2025', search: 'u21 striker', minMinutes: 300, limit: 20 });
+  assert.ok(strikers.total >= 1);
+  for (const p of strikers.items) {
+    assert.ok(p.Age <= 21, `Expected Age <= 21, got ${p.Age}`);
+    assert.ok(String(p.Pos || '').includes('FW'), `Expected FW in Pos, got ${p.Pos}`);
+  }
+
+  // Negative filter
+  const livNoGk = searchPlayers({ season: '2024-2025', search: 'Liverpool -GK', limit: 50 });
+  assert.ok(livNoGk.total >= 10);
+  for (const p of livNoGk.items) {
+    assert.ok(!String(p.Pos || '').split(',').includes('GK'), `Expected no GK, got ${p.Pos}`);
+  }
+
+  // Unordered multi-position matching
+  const fwMf = searchPlayers({ season: '2024-2025', position: 'FW,MF', limit: 200 });
+  const hasFwMf = fwMf.items.some((p) => p.Pos === 'FW,MF');
+  const hasMfFw = fwMf.items.some((p) => p.Pos === 'MF,FW');
+  assert.ok(hasFwMf && hasMfFw, 'Expected both FW,MF and MF,FW records for position=FW,MF');
+
+  // Typo tolerance (Levenshtein <= 2)
+  const typo = searchPlayers({ season: '2024-2025', search: 'Halland', limit: 5 });
+  assert.ok(typo.total >= 1);
+  assert.ok(typo.items.some((p) => p.Player.includes('Haaland')), 'Expected Erling Haaland in typo fallback');
+});
+

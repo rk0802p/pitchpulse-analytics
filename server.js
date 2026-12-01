@@ -725,7 +725,7 @@ api.get('/players', (req, res) => {
   const competition = req.query.competition || req.query.comp || null;
   const squad = req.query.squad || req.query.team || null;
   let position = req.query.position || req.query.pos || null;
-  const sortBy = req.query.sort_by || req.query.sort || 'Gls';
+  const sortBy = req.query.sort_by || req.query.sort || (search ? null : 'Gls');
   const order = req.query.order || 'desc';
   let season = null;
 

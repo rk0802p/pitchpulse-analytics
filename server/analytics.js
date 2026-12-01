@@ -152,6 +152,127 @@ function sortRecords(records, metric, ascending = false) {
   });
 }
 
+const ROLE_SYNONYMS = {
+  striker: 'FW',
+  cf: 'FW',
+  forward: 'FW',
+  attacker: 'FW',
+  winger: 'FW',
+  lw: 'FW',
+  rw: 'FW',
+  ss: 'FW',
+  fw: 'FW',
+  midfielder: 'MF',
+  midfield: 'MF',
+  playmaker: 'MF',
+  cam: 'MF',
+  cm: 'MF',
+  cdm: 'MF',
+  dm: 'MF',
+  am: 'MF',
+  'box-to-box': 'MF',
+  boxtobox: 'MF',
+  mf: 'MF',
+  defender: 'DF',
+  defence: 'DF',
+  defense: 'DF',
+  cb: 'DF',
+  fullback: 'DF',
+  wingback: 'DF',
+  lb: 'DF',
+  rb: 'DF',
+  lwb: 'DF',
+  rwb: 'DF',
+  df: 'DF',
+  keeper: 'GK',
+  goalkeeper: 'GK',
+  gk: 'GK',
+};
+
+const SEARCH_LEAGUE_ALIASES = {
+  epl: 'premier league',
+  pl: 'premier league',
+  laliga: 'la liga',
+  seriea: 'serie a',
+  ligue1: 'ligue 1',
+  buli: 'bundesliga',
+};
+
+function normalizeSearchText(s) {
+  return String(s || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+}
+
+function boundedLevenshtein(a, b, maxDist = 2) {
+  if (Math.abs(a.length - b.length) > maxDist) return maxDist + 1;
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i += 1) {
+    const curr = [i];
+    let rowMin = i;
+    for (let j = 1; j <= b.length; j += 1) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      const val = Math.min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost);
+      curr.push(val);
+      if (val < rowMin) rowMin = val;
+    }
+    if (rowMin > maxDist) return maxDist + 1;
+    prev = curr;
+  }
+  return prev[b.length];
+}
+
+function matchesAgeTier(record, token) {
+  if (!isFiniteNum(record.Age)) return false;
+  if (token === 'u21') return record.Age <= 21;
+  if (token === 'u23') return record.Age <= 23;
+  if (token === 'prime') return record.Age >= 24 && record.Age <= 28;
+  if (token === 'vet' || token === 'veteran') return record.Age >= 30;
+  return false;
+}
+
+function scoreTokenMatch(record, fields, token, allowFuzzy = false) {
+  const aliased = SEARCH_LEAGUE_ALIASES[token] || token;
+  let score = 0;
+
+  if (fields.player === token) score += 300;
+  else if (fields.playerWords.some((w) => w.startsWith(token))) score += 180;
+  else if (fields.player.includes(token)) score += 120;
+
+  if (fields.squad === token) score += 100;
+  else if (fields.squad.includes(token)) score += 80;
+
+  if (
+    fields.compName.includes(aliased) ||
+    fields.comp.includes(aliased) ||
+    fields.country.includes(aliased)
+  ) {
+    score += 50;
+  }
+
+  if (fields.nation.includes(token)) score += 40;
+
+  const rolePos = ROLE_SYNONYMS[token];
+  if (rolePos && fields.posTokens.includes(rolePos)) score += 35;
+
+  if (matchesAgeTier(record, token)) score += 35;
+
+  if (score === 0 && allowFuzzy && token.length >= 5) {
+    let bestDist = 3;
+    for (const word of fields.fuzzyWords) {
+      const d = boundedLevenshtein(word, token, 2);
+      if (d < bestDist) bestDist = d;
+      if (bestDist === 1) break;
+    }
+    if (bestDist <= 2) {
+      score += 100 - bestDist * 30;
+    }
+  }
+
+  return score;
+}
+
 function searchPlayers({
   search = null,
   competition = null,
@@ -160,7 +281,7 @@ function searchPlayers({
   minMinutes = 0,
   ageMin = null,
   ageMax = null,
-  sortBy = 'Gls',
+  sortBy = null,
   order = 'desc',
   page = 1,
   limit = 50,
@@ -188,8 +309,17 @@ function searchPlayers({
   }
 
   if (position) {
-    const posClean = String(position).trim().toUpperCase();
-    records = records.filter((r) => (r.Pos || '').toUpperCase().includes(posClean));
+    const requiredTokens = String(position)
+      .split(',')
+      .map((t) => t.trim().toUpperCase())
+      .filter(Boolean);
+    records = records.filter((r) => {
+      const playerTokens = String(r.Pos || '')
+        .split(',')
+        .map((t) => t.trim().toUpperCase())
+        .filter(Boolean);
+      return requiredTokens.every((tok) => playerTokens.includes(tok));
+    });
   }
 
   if (minMinutes && minMinutes > 0) {
@@ -204,38 +334,102 @@ function searchPlayers({
     records = records.filter((r) => isFiniteNum(r.Age) && r.Age <= ageMax);
   }
 
-  if (search) {
-    const normalize = (s) =>
-      String(s || '')
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .toLowerCase();
-    const rawTerm = normalize(search).trim();
-    const leagueAliasMap = {
-      epl: 'premier league',
-      pl: 'premier league',
-      laliga: 'la liga',
-      seriea: 'serie a',
-      ligue1: 'ligue 1',
-      buli: 'bundesliga',
+  let relevanceScores = null;
+  if (search && String(search).trim()) {
+    const normalizedQuery = normalizeSearchText(search).trim();
+    const rawTokens = normalizedQuery.split(/\s+/).filter(Boolean);
+    const posTokens = [];
+    const negTokens = [];
+
+    for (const tok of rawTokens) {
+      if (tok.startsWith('-') && tok.length > 1) {
+        negTokens.push(tok.slice(1));
+      } else {
+        posTokens.push(tok);
+      }
+    }
+
+    const fullQuery = SEARCH_LEAGUE_ALIASES[normalizedQuery] || normalizedQuery;
+
+    const evaluateRecords = (allowFuzzy) => {
+      const matched = [];
+      const scores = new Map();
+
+      for (const r of records) {
+        const player = normalizeSearchText(r.Player);
+        const squadNorm = normalizeSearchText(r.Squad);
+        const fields = {
+          player,
+          squad: squadNorm,
+          compName: normalizeSearchText(r.competition_name),
+          comp: normalizeSearchText(r.Comp),
+          country: normalizeSearchText(r.country),
+          nation: normalizeSearchText(r.Nation),
+          posTokens: String(r.Pos || '')
+            .split(',')
+            .map((t) => t.trim().toUpperCase())
+            .filter(Boolean),
+          playerWords: player.split(/[\s-]+/).filter(Boolean),
+          fuzzyWords: `${player} ${squadNorm}`.split(/[\s-]+/).filter((w) => w.length >= 4),
+        };
+
+        let excluded = false;
+        for (const neg of negTokens) {
+          if (scoreTokenMatch(r, fields, neg, false) > 0) {
+            excluded = true;
+            break;
+          }
+        }
+        if (excluded) continue;
+
+        let totalScore = 0;
+        let allMatched = true;
+        for (const pos of posTokens) {
+          const s = scoreTokenMatch(r, fields, pos, allowFuzzy);
+          if (s <= 0) {
+            allMatched = false;
+            break;
+          }
+          totalScore += s;
+        }
+        if (!allMatched) continue;
+
+        if (player === fullQuery) totalScore += 1000;
+        else if (player.startsWith(fullQuery)) totalScore += 500;
+        else if (player.includes(fullQuery)) totalScore += 250;
+
+        matched.push(r);
+        scores.set(r, totalScore);
+      }
+
+      return { matched, scores };
     };
-    const term = leagueAliasMap[rawTerm] || rawTerm;
-    records = records.filter(
-      (r) =>
-        normalize(r.Player).includes(term) ||
-        normalize(r.Squad).includes(term) ||
-        normalize(r.competition_name).includes(term) ||
-        normalize(r.Comp).includes(term) ||
-        normalize(r.country).includes(term)
-    );
+
+    let result = evaluateRecords(false);
+    if (result.matched.length === 0 && posTokens.some((t) => t.length >= 5)) {
+      result = evaluateRecords(true);
+    }
+
+    records = result.matched;
+    relevanceScores = result.scores;
   }
 
   const total = records.length;
   if (total === 0) return { items: [], total: 0 };
 
-  const metric = validateMetric(sortBy, 'Gls');
-  const ascending = String(order).toLowerCase() === 'asc';
-  const sorted = sortRecords(records, metric, ascending);
+  const effectiveSortBy = sortBy || (search ? null : 'Gls');
+  let sorted;
+  if (!effectiveSortBy && relevanceScores) {
+    sorted = [...records].sort((a, b) => {
+      const diff = (relevanceScores.get(b) || 0) - (relevanceScores.get(a) || 0);
+      if (diff !== 0) return diff;
+      return (b.Gls || 0) - (a.Gls || 0);
+    });
+  } else {
+    const metric = validateMetric(effectiveSortBy, 'Gls');
+    const ascending = String(order).toLowerCase() === 'asc';
+    sorted = sortRecords(records, metric, ascending);
+  }
 
   const startIdx = (page - 1) * limit;
   return {
