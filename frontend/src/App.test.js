@@ -341,3 +341,10 @@ test('renders DataManagementView with high-density archive table and validation 
   expect(screen.getByText(/Dataset Changelog/i)).toBeInTheDocument();
   await flushAsyncEffects();
 });
+
+test('deep-linking to #explorer?season=2024-2025 renders Player Explorer without crashing', async () => {
+  window.location.hash = '#explorer?season=2024-2025';
+  render(<App />);
+  expect(await screen.findByRole('heading', { name: /Player Explorer/i })).toBeInTheDocument();
+  await flushAsyncEffects();
+});

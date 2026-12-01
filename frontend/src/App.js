@@ -102,7 +102,7 @@ function App() {
 
     const handleHashChange = () => {
       const rawHash = window.location.hash;
-      const { tab, param } = parseHash(rawHash);
+      const { tab, param, query } = parseHash(rawHash);
 
       if (tab === 'profile') {
         const rawParam = param ? param.trim() : '';
@@ -155,7 +155,7 @@ function App() {
       } else if (tab === 'explorer') {
         setCurrentTab('explorer');
         if (rawHash.includes('?')) {
-          const parsed = parseExplorerQuery(rawHash);
+          const parsed = parseExplorerQuery(query);
           if (parsed.season && parsed.season !== activeSeason) {
             setActiveSeason(parsed.season);
           }
@@ -172,7 +172,7 @@ function App() {
       } else if (tab === 'compare') {
         setCurrentTab('compare');
         if (rawHash.includes('?')) {
-          const parsed = parseCompareQuery(rawHash);
+          const parsed = parseCompareQuery(query);
           const targetSeason = parsed.season || activeSeason;
           if (parsed.season && parsed.season !== activeSeason) {
             setActiveSeason(parsed.season);

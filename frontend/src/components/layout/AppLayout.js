@@ -73,8 +73,8 @@ export const AppLayout = ({
     setLocalQuery(searchQuery);
   }, [searchQuery]);
 
-  const effectiveQuery = onSearchChange ? searchQuery : localQuery;
-  const trimmedQuery = effectiveQuery.trim();
+  const effectiveQuery = onSearchChange ? (searchQuery ?? '') : (localQuery ?? '');
+  const trimmedQuery = String(effectiveQuery).trim();
 
   const updateQuery = (nextVal) => {
     setLocalQuery(nextVal);

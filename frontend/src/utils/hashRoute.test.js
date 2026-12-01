@@ -58,3 +58,13 @@ test('round-trips explorer filters and compare player IDs cleanly', () => {
   });
 });
 
+test('parseExplorerQuery handles full hash strings and leaves absent params undefined', () => {
+  const parsed = parseExplorerQuery('#explorer?season=2024-2025');
+  expect(parsed.season).toBe('2024-2025');
+  expect(parsed.q).toBeUndefined();
+  expect(parsed.comp).toBeUndefined();
+  expect(parsed.pos).toBeUndefined();
+  expect(parsed.squad).toBeUndefined();
+  expect(parsed.age).toBeUndefined();
+});
+

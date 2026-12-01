@@ -47,21 +47,28 @@ export function serializeExplorerHash({
   return buildHash('explorer', null, params);
 }
 
+function toSearchParams(query) {
+  if (query instanceof URLSearchParams) return query;
+  const raw = String(query || '');
+  const qIdx = raw.indexOf('?');
+  return new URLSearchParams(qIdx >= 0 ? raw.slice(qIdx + 1) : raw);
+}
+
 export function parseExplorerQuery(query) {
   if (!query) return {};
-  const params = query instanceof URLSearchParams ? query : new URLSearchParams(query);
+  const params = toSearchParams(query);
   const minRaw = params.get('min');
   const minNum = minRaw !== null ? parseInt(minRaw, 10) : null;
   const modeRaw = params.get('mode');
   return {
     season: params.get('season') || null,
-    comp: params.get('comp'),
-    pos: params.get('pos'),
-    squad: params.get('squad'),
-    min: Number.isFinite(minNum) && minNum >= 0 ? minNum : null,
-    age: params.get('age'),
-    q: params.get('q'),
-    mode: modeRaw === 'per90' ? 'per90' : modeRaw === 'totals' ? 'totals' : null,
+    comp: params.get('comp') ?? undefined,
+    pos: params.get('pos') ?? undefined,
+    squad: params.get('squad') ?? undefined,
+    min: Number.isFinite(minNum) && minNum >= 0 ? minNum : undefined,
+    age: params.get('age') ?? undefined,
+    q: params.get('q') ?? undefined,
+    mode: modeRaw === 'per90' ? 'per90' : modeRaw === 'totals' ? 'totals' : undefined,
     sort: params.get('sort') || null,
     order: params.get('order') === 'asc' ? 'asc' : params.get('order') === 'desc' ? 'desc' : null,
   };
@@ -82,7 +89,7 @@ export function serializeCompareHash({ season = '', ids = [] } = {}) {
 
 export function parseCompareQuery(query) {
   if (!query) return { season: null, ids: [] };
-  const params = query instanceof URLSearchParams ? query : new URLSearchParams(query);
+  const params = toSearchParams(query);
   const rawIds = params.get('ids') || '';
   const ids = rawIds
     .split(',')
