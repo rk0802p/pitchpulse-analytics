@@ -1,12 +1,6 @@
 # Tests & caches
-tests/
-Backend/tests/
-.pytest_cache/
-*/.pytest_cache/
-
-# Maintenance & offline scripts
-scripts/
-Backend/scripts/
+*.test.js
+frontend/src/**/*.test.js
 
 # Documentation & artifacts
 docs/
@@ -16,19 +10,8 @@ artifacts/
 # Excel files (production API exclusively serves CSV)
 *.xlsx
 *.xls
-Backend/*.xlsx
 
-# Virtual environments
-venv/
-.venv/
-env/
-Backend/venv/
-
-# Caches & build artifacts
-__pycache__/
-*.pyc
-*.pyo
-*.pyd
+# IDE & OS
 .vscode/
 .idea/
 .playwright-cli/

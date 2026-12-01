@@ -1,22 +1,6 @@
 # Dependencies
 node_modules/
 /frontend/node_modules
-venv/
-/Backend/venv
-/Backend/env
-.venv/
-env/
-
-# Python artifacts & caches
-__pycache__/
-/Backend/__pycache__/
-*.py[cod]
-*$py.class
-*.pyc
-*.pyo
-*.pyd
-.pytest_cache/
-*/.pytest_cache/
 
 # Frontend build
 build/
@@ -30,10 +14,11 @@ dist/
 .env
 .env.*
 .env.local
-/Backend/config.env
 
 # IDE & OS
 .vscode/
 .idea/
 .DS_Store
 Thumbs.db
+.vercel
+.env*

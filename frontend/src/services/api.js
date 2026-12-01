@@ -215,61 +215,6 @@ export const api = {
     });
     const queryString = queryParams.toString();
     return request(`/leaderboards${queryString ? `?${queryString}` : ''}`);
-  },
-
-  // Backward compatibility methods with smart envelope unwrapping & serverless query fallback
-  getLegacyLeagues: async (season) => {
-    const query = season ? `?season=${encodeURIComponent(season)}` : '';
-    const res = await request(`/leagues${query}`);
-    if (Array.isArray(res)) return res;
-    if (res?.success && Array.isArray(res.data)) return res.data;
-    return [];
-  },
-
-  getLegacyTeams: async (league, season) => {
-    // 1. Query param is decoded reliably across serverless WSGI environments (Vercel)
-    try {
-      const query = `/teams?competition=${encodeURIComponent(league)}${season ? `&season=${encodeURIComponent(season)}` : ''}`;
-      const queryRes = await request(query);
-      if (queryRes?.success && Array.isArray(queryRes.data) && queryRes.data.length > 0) {
-        return queryRes.data;
-      }
-      if (Array.isArray(queryRes) && queryRes.length > 0) {
-        return queryRes;
-      }
-    } catch {
-      // Fallback to legacy path endpoint
-    }
-
-    // 2. Direct path endpoint fallback
-    const pathQuery = `/teams/${encodeURIComponent(league)}${season ? `?season=${encodeURIComponent(season)}` : ''}`;
-    const pathRes = await request(pathQuery);
-    if (Array.isArray(pathRes)) return pathRes;
-    if (pathRes?.success && Array.isArray(pathRes.data)) return pathRes.data;
-    return [];
-  },
-
-  getLegacyPlayersByTeam: async (league, team, season) => {
-    // 1. Query param endpoint fallback with all=true
-    try {
-      const query = `/players?competition=${encodeURIComponent(league)}&team=${encodeURIComponent(team)}&all=true${season ? `&season=${encodeURIComponent(season)}` : ''}`;
-      const queryRes = await request(query);
-      if (queryRes?.success && Array.isArray(queryRes.data) && queryRes.data.length > 0) {
-        return queryRes.data;
-      }
-      if (Array.isArray(queryRes) && queryRes.length > 0) {
-        return queryRes;
-      }
-    } catch {
-      // Fallback
-    }
-
-    // 2. Direct path endpoint fallback
-    const pathQuery = `/players/${encodeURIComponent(league)}/${encodeURIComponent(team)}${season ? `?season=${encodeURIComponent(season)}` : ''}`;
-    const pathRes = await request(pathQuery);
-    if (Array.isArray(pathRes)) return pathRes;
-    if (pathRes?.success && Array.isArray(pathRes.data)) return pathRes.data;
-    return [];
   }
 };
 

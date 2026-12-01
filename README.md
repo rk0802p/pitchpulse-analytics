@@ -1,13 +1,13 @@
 # PitchPulse Analytics — European Football Intelligence Platform
 
 [![React](https://img.shields.io/badge/React-19.1.0-61dafb?logo=react&logoColor=black)](https://react.dev/)
-[![Tailwind CSS](https://img.shields.io/badge/TailwindCSS-3.4.17-38bdf8?logo=tailwind-css&logoColor=white)](https://tailwindcss.com/)
-[![Flask](https://img.shields.io/badge/Flask-3.1+-black?logo=flask&logoColor=white)](https://flask.palletsprojects.com/)
-[![Pandas](https://img.shields.io/badge/Pandas-2.2+-150458?logo=pandas&logoColor=white)](https://pandas.pydata.org/)
+[![Tailwind CSS](https://img.shields.io/badge/TailwindCSS-3.4.19-38bdf8?logo=tailwind-css&logoColor=white)](https://tailwindcss.com/)
+[![Node.js](https://img.shields.io/badge/Node.js-20+-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
+[![Express](https://img.shields.io/badge/Express-5.3-black?logo=express&logoColor=white)](https://expressjs.com/)
 [![Seasons](https://img.shields.io/badge/Seasons-14_Historical_Seasons_(12%2F13_to_25%2F26)-10b981)](#-multi-season-registry)
 [![Tests](https://img.shields.io/badge/Tests-backend_+_frontend-emerald)](#-testing-suite)
 
-PitchPulse is a modern, full-stack European football analytics platform and scouting workspace covering **Europe's Top 5 Leagues** (Premier League, La Liga, Serie A, Bundesliga, and Ligue 1) across **14 distinct seasons** (`2012/13` through `2025/26`). Built with a **React 19** frontend and a **Python / Flask / pandas** backend, it transforms raw match events into actionable scouting intelligence, interactive quadrant matrices, multi-axis radar charts, empirical peer percentiles, and versioned multi-season analytics.
+PitchPulse is a modern, full-stack European football analytics platform and scouting workspace covering **Europe's Top 5 Leagues** (Premier League, La Liga, Serie A, Bundesliga, and Ligue 1) across **14 distinct seasons** (`2012/13` through `2025/26`). Built with a **React 19** frontend and a **Node.js / Express 5** backend, it transforms raw match aggregates into actionable scouting intelligence, interactive quadrant matrices, multi-axis radar charts, empirical peer percentiles, and versioned multi-season analytics.
 
 ---
 
@@ -46,15 +46,14 @@ PitchPulse is a modern, full-stack European football analytics platform and scou
 ### 6. 🌐 Multi-Season Architecture & Global Season Switcher
 - **Instant Cross-Season Browsing**: Global dropdown in the top navbar allows instant switching between all 14 registered seasons (`2012/13` to `2025/26`).
 - **Zero-Latency In-Memory Caching**: Lazy season cache loads normalized CSV files with sub-millisecond API responses.
-- **Isolated Storage**: Dedicated directories per season (`Backend/data/seasons/<season>/`) with individual `manifest.json` metadata files ensuring historical seasons are never mutated or overwritten.
+- **Isolated Storage**: Dedicated directories per season (`data/seasons/<season>/`) with individual `manifest.json` metadata files ensuring historical seasons are never mutated or overwritten.
 - **Reference Baseline Invariants**: The 2024/25 reference dataset is cryptographically locked via SHA-256 (`b6adc0f2...` CSV, `7dbea8fd...` XLSX) and statistically anchored (2,854 players, 4,806 goals, 3,429 assists).
 
-### 7. 📥 Automated Ingestion Pipeline & Dataset Registry (`#data`)
-- **Direct File Ingestion**: Secure multipart file uploads with strict format verification (`.csv`, `.xlsx`, `.xls`).
-- **Risk-Free Dry-Run Validation**: Test candidate datasets against the 37 canonical columns without touching disk storage.
-- **Automatic Column Normalization**: Automatically maps 50+ header aliases (e.g. `Goals` $\rightarrow$ `Gls`, `Expected Goals` $\rightarrow$ `xG`, `Assists` $\rightarrow$ `Ast`).
-- **Deterministic Rate Auto-Derivation**: Automatically derives missing `90s`, compound stats (`G+A`, `G-PK`, `npxG+xAG`), and all 10 per-90 rates from raw counts.
-- **Security Hardening**: Protected by admin authentication, strict season identifier validation, path containment, and automated atomic writes.
+### 7. 📥 Read-Only Archive & Dataset Registry (`#data`)
+- **Immutable Season Storage**: All 14 historical seasons (`2012/13` to `2025/26`) are preloaded and validated against the 37 canonical columns.
+- **Live Cryptographic Verification**: Computes live SHA-256 CSV fingerprints and verifies baseline invariants on demand.
+- **Deterministic Rate Auto-Derivation**: Automatically derives missing `90s`, compound stats (`G+A`, `G-PK`, `npxG+xAG`), and per-90 rates from raw counts, while protecting multi-club transfer spells via `shared_season_xg`.
+- **Security Hardening**: Strict season identifier validation, path containment, and SSRF-safe read-only archive endpoints.
 
 ### 8. 📈 Scatter plot comparison
 - Scatter plots use metric-aware domains, median guide lines, and tooltips limited to the selected metrics, minutes, club, position, competition, and goals minus xG (shown as n/a when unavailable).
@@ -112,15 +111,15 @@ flowchart TD
         Visuals["SVG Radar, Quadrant Scatter & Peer Percentiles"]
     end
 
-    subgraph Server ["Backend (Python Flask REST API)"]
-        Routes["Modular Blueprints (dashboard, players, leaderboards, seasons, meta)"]
-        SeasonService["SeasonService (Discovery & Quarantine Governance)"]
+    subgraph Server ["Backend (Node.js + Express 5 REST API)"]
+        Routes["Express API Router (server.js)"]
+        SeasonService["SeasonService (server/dataLoader.js)"]
         DataLoader["Lazy Multi-Season DataLoader (In-Memory Caching)"]
-        Importer["DatasetImporter (37-Column Canonical Schema & Auto-Rates)"]
-        Verifier["BaselineVerifier (SHA-256 & Mathematical Invariants)"]
+        Analytics["Analytics & Charts Engine (server/analytics.js, server/charts.js)"]
+        Config["Era & Metric Registry (server/config.js)"]
     end
 
-    subgraph Storage ["Versioned Local Storage (Backend/data/seasons/)"]
+    subgraph Storage ["Versioned Local Storage (data/seasons/)"]
         S23["2023-2024/ (CSV, XLSX, manifest.json)"]
         S24["2024-2025/ (Baseline Gold Standard)"]
         S25["2025-2026/ (Verified with documented limitations)"]
@@ -131,17 +130,17 @@ flowchart TD
     UI --> Switcher
     Switcher --> APIClient
     UI --> APIClient
-    APIClient -->|HTTP / JSON with CORS| Routes
+    APIClient -->|HTTP / JSON| Routes
     Routes --> SeasonService
     Routes --> DataLoader
-    Routes --> Importer
-    Routes --> Verifier
+    Routes --> Analytics
+    Routes --> Config
     DataLoader --> S24
     DataLoader --> S23
     DataLoader --> SHist
     DataLoader --> S25
-    Verifier --> BaseJSON
-    Verifier --> S24
+    SeasonService --> BaseJSON
+    SeasonService --> S24
 ```
 
 ---
@@ -151,30 +150,19 @@ flowchart TD
 The application includes automated unit and integration tests across both backend and frontend:
 
 ```bash
-# Install pinned backend runtime and test dependencies
-python -m pip install -r Backend/requirements-dev.txt
+# Install backend dependencies
+npm install --ignore-scripts --no-audit --no-fund
 
-# Run the full backend test suite
-python -m pytest Backend/tests
-
-# Run cryptographic baseline invariant verification
-python Backend/test_api_baseline.py
-
-# Check CSV, XLSX, Parquet, and DuckDB row-level parity without writing data
-python Backend/scripts/check_storage_parity.py
-python Backend/scripts/check_storage_parity.py --season 2025-2026
+# Syntax-check backend modules and run backend unit & baseline tests
+npm run verify
 
 # Run the frontend test suite
 cd frontend && npm test -- --watchAll=false
 ```
 
-The parity audit is read-only and returns a failure code when stores differ. It currently identifies historical zero-versus-null representation differences for 2012/13–2022/23; see [Data Sources](docs/DATA_SOURCES.md) before interpreting those results.
-
-CI runs parity checks for the locked 2024/25 baseline and repaired 2025/26 season. Python and production JavaScript dependency audits are advisory so upstream advisories do not conceal test or build failures. Frontend lint errors are blocking.
-
 ### Deployment notes
 
-Vercel packaging intentionally excludes Markdown documentation, tests, maintenance scripts, XLSX files, and local audit artifacts. CI still checks out and runs repository tests and scripts. The deployed Flask app reads season CSV and JSON metadata, both of which are included in `Backend/vercel.json`; XLSX files are downloadable source artifacts, not runtime inputs. Set `CORS_ORIGINS` to the deployed frontend origin(s) in production. Local development and isolated tests retain wildcard CORS; a production process with an unset or wildcard value restricts origins to the local development list and logs a warning.
+Vercel packaging intentionally excludes test files, Markdown documentation, XLSX files, and local audit artifacts. CI still checks out and runs repository tests and lint checks. The deployed Express app reads season CSV and JSON metadata from `data/`, as configured in `vercel.json`; XLSX files are source artifacts, not runtime inputs.
 
 ---
 
