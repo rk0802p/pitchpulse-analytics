@@ -22,7 +22,7 @@ PitchPulse is a modern, full-stack European football analytics platform and scou
 
 ### 2. 🔍 Advanced Player Explorer
 - **Comprehensive Database**: Season-selectable player records across Europe's top five leagues; row and club counts vary by season.
-- **Multi-Parameter Search & Filter**: Filter simultaneously by player name, club, competition, primary position (`FW`, `MF`, `DF`, `GK`), and minimum minutes.
+- **Multi-Parameter Search & Filter**: Filter simultaneously by player name, club, competition, unordered multi-position tokens (`FW`, `MF`, `DF`, `GK`, `FW,MF`), and minimum minutes. Supports multi-word boolean queries (`Salah Liverpool`), `-term` exclusions (`Liverpool -GK`), tactical role synonyms (`winger`, `striker`, `playmaker`, `cb`, `keeper`), age-tier tokens (`u21`, `u23`, `prime`, `vet`), relevance ranking, and typo-tolerant fallback.
 - **Per-90 Rate Normalization Toggle**: One-click switch between season volume totals (e.g. 15 goals) and standardized per-90 rates (e.g. 0.72 goals/90) for fair sub/starter comparison.
 - **Server-Side Pagination & Sorting**: Fast column sorting on any offensive, creation, progression, or defensive metric.
 
@@ -157,7 +157,7 @@ npm install --ignore-scripts --no-audit --no-fund
 npm run verify
 
 # Run the frontend test suite
-cd frontend && npm test -- --watchAll=false
+cd frontend && CI=true npm test -- --watchAll=false
 ```
 
 ### Deployment notes
