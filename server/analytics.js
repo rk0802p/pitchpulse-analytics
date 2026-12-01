@@ -3,9 +3,11 @@ const {
   isMetricTrackedInEra,
   resolveCompetition,
   validateMetric,
+  normalizeNameKey,
   roundTo,
 } = require('./config');
 const { seasonService, dataLoader } = require('./dataLoader');
+const { median } = require('./charts');
 
 function isFiniteNum(v) {
   return typeof v === 'number' && Number.isFinite(v);
@@ -631,6 +633,19 @@ function comparePlayers(recordIds, season = null) {
     };
   });
 
+  const peerPoolCache = new Map();
+  const getComparePeers = (p) => {
+    const pSeason = p.season || season || seasonService.getActiveSeason();
+    const posClean = p.Pos ? String(p.Pos).split(',')[0].trim() : 'MF';
+    const cacheKey = `${pSeason}|${posClean}`;
+    if (peerPoolCache.has(cacheKey)) return peerPoolCache.get(cacheKey);
+    const pRecords = dataLoader.getRecords(pSeason);
+    let peers = pRecords.filter((r) => (r.Pos || '').includes(posClean) && (r.Min || 0) >= 270);
+    if (peers.length < 10) peers = pRecords.filter((r) => (r.Min || 0) >= 270);
+    peerPoolCache.set(cacheKey, peers);
+    return peers;
+  };
+
   const radarData = radarDimensions.map((dim) => {
     const key = dim.key;
     const dimValues = {};
@@ -639,7 +654,6 @@ function comparePlayers(recordIds, season = null) {
 
     for (const p of players) {
       const pSeason = p.season || season || seasonService.getActiveSeason();
-      const pRecords = dataLoader.getRecords(pSeason);
       const rawVal = p[key];
       const tracked = isMetricTrackedInEra(key, pSeason, p.Comp) && isFiniteNum(rawVal);
 
@@ -654,9 +668,7 @@ function comparePlayers(recordIds, season = null) {
         dimScores[pIdStr] = null;
         dimScores[pCmpKey] = null;
       } else {
-        const posClean = p.Pos ? String(p.Pos).split(',')[0].trim() : 'MF';
-        let peers = pRecords.filter((r) => (r.Pos || '').includes(posClean) && (r.Min || 0) >= 270);
-        if (peers.length < 10) peers = pRecords.filter((r) => (r.Min || 0) >= 270);
+        const peers = getComparePeers(p);
         const validVals = peers.map((r) => r[key]).filter(isFiniteNum);
         if (validVals.length >= 10) {
           let lower = 0;
@@ -693,13 +705,6 @@ function pickFields(row, fields) {
     obj[f] = row[f] !== undefined ? row[f] : null;
   }
   return obj;
-}
-
-function computeMedian(values) {
-  const nums = values.filter(isFiniteNum).sort((a, b) => a - b);
-  if (nums.length === 0) return null;
-  const mid = Math.floor(nums.length / 2);
-  return nums.length % 2 === 1 ? roundTo(nums[mid], 2) : roundTo((nums[mid - 1] + nums[mid]) / 2, 2);
 }
 
 const SHORT_LEAGUE_NAMES = {
@@ -793,8 +798,8 @@ function getDashboardAnalytics(competition = null, season = null) {
     : [];
 
   const scatterMedians = {
-    xAG: hasXg ? computeMedian(scatterData.map((p) => p.xAG)) : null,
-    xG: hasXg ? computeMedian(scatterData.map((p) => p.xG)) : null,
+    xAG: hasXg ? roundTo(median(scatterData.map((p) => p.xAG).filter(isFiniteNum)), 2) : null,
+    xG: hasXg ? roundTo(median(scatterData.map((p) => p.xG).filter(isFiniteNum)), 2) : null,
   };
 
   // --- Big 5 League Efficiency Showcase (always covers all leagues in the active season) ---
@@ -868,58 +873,9 @@ function getDashboardAnalytics(competition = null, season = null) {
     .sort((a, b) => b.goals - a.goals);
 
   // --- Top Clubs Efficiency Showcase (scoped to active competition or Big 5) ---
-  const clubBuckets = new Map();
-  for (const r of records) {
-    if (!r.Squad) continue;
-    const clubKey = `${r.Squad}||${r.Comp || ''}`;
-    if (!clubBuckets.has(clubKey)) {
-      clubBuckets.set(clubKey, {
-        squad: r.Squad,
-        comp: r.Comp || '',
-        competition_name: r.competition_name || r.Comp || '',
-        rows: [],
-        goals: 0,
-        assists: 0,
-        xg: 0,
-        xgExcludedShared: 0,
-        hasXg: false,
-      });
-    }
-    const cb = clubBuckets.get(clubKey);
-    cb.rows.push(r);
-    cb.goals += r.Gls || 0;
-    cb.assists += r.Ast || 0;
-    if (r._shared_season_xg) {
-      cb.xgExcludedShared += 1;
-    } else if (isFiniteNum(r.xG)) {
-      cb.xg += r.xG;
-      if (r.xG > 0) cb.hasXg = true;
-    }
-  }
-
-  const clubEfficiency = Array.from(clubBuckets.values())
-    .map((cb) => {
-      const xgVal = cb.hasXg ? roundTo(cb.xg, 1) : null;
-      const deltaVal = cb.hasXg ? roundTo(cb.goals - xgVal, 1) : null;
-      const convPct = cb.hasXg && xgVal > 0 ? roundTo((cb.goals / xgVal) * 100, 1) : null;
-      const topScorer = sortRecords(cb.rows, 'Gls', false)[0] || null;
-      return {
-        squad: cb.squad,
-        comp: cb.comp,
-        competition_name: cb.competition_name,
-        short_league: SHORT_LEAGUE_NAMES[cb.comp] || cb.competition_name,
-        players_count: cb.rows.length,
-        goals: cb.goals,
-        assists: cb.assists,
-        xg: xgVal,
-        finishing_delta: deltaVal,
-        conversion_pct: convPct,
-        shared_xg_excluded_count: cb.xgExcludedShared,
-        top_scorer: topScorer ? pickFields(topScorer, scorerFields) : null,
-      };
-    })
-    .sort((a, b) => b.goals - a.goals)
-    .slice(0, 8);
+  const clubEfficiency = getClubRollups(competition, season)
+    .slice(0, 8)
+    .map(({ avg_age, total_minutes, xag, top_creator, ...rest }) => rest);
 
   const quarPolicy = seasonService.getQuarantinePolicy(season);
   const quarantineNotice = quarPolicy.is_quarantined
@@ -952,15 +908,6 @@ function getDashboardAnalytics(competition = null, season = null) {
     league_efficiency: leagueEfficiency,
     club_efficiency: clubEfficiency,
   };
-}
-
-function normalizeNameKey(str) {
-  return String(str || '')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim();
 }
 
 function getPlayerCareerHistory(playerQuery, { season = null, seasonsFilter = null } = {}) {

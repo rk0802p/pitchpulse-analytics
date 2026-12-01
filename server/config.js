@@ -56,6 +56,19 @@ for (const [rawName, info] of Object.entries(COMPETITIONS)) {
   COMPETITION_LOOKUP[info.id.toLowerCase()] = rawName;
   COMPETITION_LOOKUP[info.name.toLowerCase()] = rawName;
 }
+Object.assign(COMPETITION_LOOKUP, {
+  epl: 'eng Premier League',
+  pl: 'eng Premier League',
+  england: 'eng Premier League',
+  laliga: 'es La Liga',
+  spain: 'es La Liga',
+  seriea: 'it Serie A',
+  italy: 'it Serie A',
+  buli: 'de Bundesliga',
+  germany: 'de Bundesliga',
+  ligue1: 'fr Ligue 1',
+  france: 'fr Ligue 1',
+});
 
 const METRIC_DEFINITIONS = {
   Rk: { name: 'Rank', category: 'Identity', description: 'Original row rank identifier' },
@@ -309,6 +322,15 @@ function slugify(text) {
     .replace(/^-+|-+$/g, '');
 }
 
+function normalizeNameKey(str) {
+  return String(str || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
 function isUnsafeSeasonTraversal(seasonParam) {
   if (!seasonParam) return false;
   const s = String(seasonParam).trim();
@@ -372,24 +394,35 @@ function resolveCompetition(compParam) {
     // keep raw
   }
   const key = decoded.trim().toLowerCase();
+  if (!key) return null;
   if (COMPETITION_LOOKUP[key]) return COMPETITION_LOOKUP[key];
   const keyClean = key.replace(/[-_]/g, ' ');
   if (COMPETITION_LOOKUP[keyClean]) return COMPETITION_LOOKUP[keyClean];
-  for (const [lookupK, v] of Object.entries(COMPETITION_LOOKUP)) {
-    if (lookupK === key || lookupK.endsWith(key) || key.endsWith(lookupK)) {
-      return v;
+  if (keyClean.length >= 4) {
+    for (const [lookupK, v] of Object.entries(COMPETITION_LOOKUP)) {
+      if (lookupK === keyClean || lookupK.endsWith(` ${keyClean}`)) {
+        return v;
+      }
     }
   }
   return null;
 }
 
+const BASE_POSITIONS = new Set(['GK', 'DF', 'MF', 'FW']);
+
 function validatePosition(posParam) {
   if (!posParam) return null;
-  const pos = String(posParam).trim().toUpperCase();
-  if (VALID_POSITIONS.has(pos) || ['GK', 'DF', 'MF', 'FW'].some((p) => pos.includes(p))) {
-    return pos;
-  }
-  return null;
+  const tokens = String(posParam)
+    .trim()
+    .toUpperCase()
+    .split(',')
+    .map((t) => t.trim())
+    .filter(Boolean);
+  if (tokens.length === 0 || tokens.length > 2) return null;
+  if (!tokens.every((tok) => BASE_POSITIONS.has(tok))) return null;
+  const unique = Array.from(new Set(tokens));
+  const normalized = unique.join(',');
+  return VALID_POSITIONS.has(normalized) ? normalized : null;
 }
 
 function validateMetric(metricParam, defaultMetric = 'Gls') {
@@ -406,9 +439,21 @@ function validateMetric(metricParam, defaultMetric = 'Gls') {
     prgc: 'PrgC',
     prgp: 'PrgP',
     prgr: 'PrgR',
+    gls_90: 'Gls_90',
+    ast_90: 'Ast_90',
+    'g+a': 'G+A',
+    'g+a_90': 'G+A_90',
+    xg_90: 'xG_90',
+    xag_90: 'xAG_90',
+    npxg_90: 'npxG_90',
+    'xg+xag_90': 'xG+xAG_90',
+    'npxg+xag_90': 'npxG+xAG_90',
     prgc_90: 'PrgC_90',
     prgp_90: 'PrgP_90',
     prgr_90: 'PrgR_90',
+    gls_minus_xg: 'Gls_minus_xG',
+    ast_minus_xag: 'Ast_minus_xAG',
+    xg_minus_gls: 'xG_minus_Gls',
   };
   const key = aliasMap[cleaned.toLowerCase()] || cleaned;
   if (METRIC_DEFINITIONS[key] || ['Gls_minus_xG', 'Ast_minus_xAG', 'xG_minus_Gls'].includes(key)) {
@@ -461,6 +506,7 @@ module.exports = {
   ERA_METRIC_COVERAGE,
   isMetricTrackedInEra,
   slugify,
+  normalizeNameKey,
   isUnsafeSeasonTraversal,
   validateSeasonId,
   resolveCompetition,

@@ -9,6 +9,7 @@ const {
   COMPETITIONS,
   isMetricTrackedInEra,
   slugify,
+  normalizeNameKey,
   isUnsafeSeasonTraversal,
   validateSeasonId,
   roundTo,
@@ -19,6 +20,7 @@ class SeasonService {
     this.seasonsDir = seasonsDir;
     this._activeSeason = DEFAULT_SEASON;
     this._csvHashCache = new Map();
+    this._manifestCache = new Map();
   }
 
   getActiveSeason() {
@@ -69,10 +71,18 @@ class SeasonService {
 
   getSeasonManifest(seasonId) {
     const sId = this.resolveSeason(seasonId);
+    if (this._manifestCache.has(sId)) {
+      return this._manifestCache.get(sId);
+    }
     const manifestPath = path.join(this.seasonsDir, sId, 'manifest.json');
-    if (!fs.existsSync(manifestPath)) return null;
+    if (!fs.existsSync(manifestPath)) {
+      this._manifestCache.set(sId, null);
+      return null;
+    }
     try {
-      return JSON.parse(fs.readFileSync(manifestPath, 'utf-8'));
+      const parsed = JSON.parse(fs.readFileSync(manifestPath, 'utf-8'));
+      this._manifestCache.set(sId, parsed);
+      return parsed;
     } catch {
       return null;
     }
@@ -190,7 +200,7 @@ class SeasonService {
     return entries.map((entry) => {
       const manifest = this.getSeasonManifest(entry) || {};
       const policy = this.getQuarantinePolicy(entry);
-      const shortYear = entry.replace('-', '/').replace('20', '');
+      const shortYear = entry.replace(/^20(\d{2})-20(\d{2})$/, '$1/$2');
       const displayName =
         manifest.display_name ||
         (policy.is_quarantined ? `${shortYear} Provisional Season` : `${shortYear} Historical Season`);
@@ -402,15 +412,7 @@ class DataLoader {
     const records = rawRows.map((row, idx) => this._normalizeRow(row, sId, idx));
 
     // Detect multi-spell players where source data joined an unsplit full-season xG & xAG identically onto every club spell
-    const normSpellKey = (r) => {
-      const base = String(r.Player || '')
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, ' ')
-        .trim();
-      return `${base}|${r.Born || ''}`;
-    };
+    const normSpellKey = (r) => `${normalizeNameKey(r.Player)}|${r.Born || ''}`;
     const spellGroups = new Map();
     for (const r of records) {
       const key = normSpellKey(r);
@@ -423,7 +425,7 @@ class DataLoader {
       const validXag = group.filter((r) => typeof r.xAG === 'number' && Number.isFinite(r.xAG) && r.xAG > 0);
       const sameXg = validXg.length === group.length && new Set(validXg.map((r) => r.xG)).size === 1;
       const sameXag = validXag.length === group.length && new Set(validXag.map((r) => r.xAG)).size === 1;
-      if (sameXg && sameXag) {
+      if ((sameXg && validXg[0].xG > 0) || (sameXag && validXag[0].xAG > 0)) {
         const combinedMin = group.reduce((s, r) => s + (r.Min || 0), 0);
         for (const r of group) {
           r._shared_season_xg = true;

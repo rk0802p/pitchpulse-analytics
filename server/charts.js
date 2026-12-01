@@ -5,7 +5,7 @@ const {
 } = require('./config');
 
 const DEFAULT_SIMILARITY_METRICS = [
-  'Gls_90', 'Ast_90', 'xG_90', 'xAG_90', 'PrgC', 'PrgP', 'PrgR',
+  'Gls_90', 'Ast_90', 'xG_90', 'xAG_90', 'PrgC_90', 'PrgP_90', 'PrgR_90',
 ];
 
 const ROLE_PRESETS = {
@@ -92,9 +92,8 @@ function pool(records, { position = null, minMinutes = 270, competition = null }
   }
   if (competition) {
     const resolved = resolveCompetition(competition);
-    if (resolved) {
-      res = res.filter((r) => r.Comp === resolved);
-    }
+    if (!resolved) return [];
+    res = res.filter((r) => r.Comp === resolved);
   }
   if (position) {
     const tokens = String(position)
@@ -226,7 +225,10 @@ function similarPlayers(player, poolRecords, { k = 5, weights = null, sameLeague
   }
 
   scored.sort((a, b) => b.similarity - a.similarity);
-  return scored.slice(0, k);
+  const topK = scored.slice(0, k);
+  Object.defineProperty(topK, 'metrics_used', { value: activeCols, enumerable: false });
+  Object.defineProperty(topK, 'pool_size', { value: candidates.length, enumerable: false });
+  return topK;
 }
 
 function computeAverageRanks(values) {
@@ -538,6 +540,7 @@ function getScatterChartData(
 module.exports = {
   ROLE_PRESETS,
   pool,
+  median,
   pctOfValue,
   percentiles,
   similarPlayers,

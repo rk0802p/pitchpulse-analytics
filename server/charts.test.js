@@ -253,3 +253,41 @@ test('searchPlayers supports ageMin/ageMax filters and getClubRollups returns tr
   assert.equal(xgDim.scores[String(cmp1213.players[0].id)], null);
 });
 
+test('validators enforce strict position/competition bounds and pool returns empty on unknown competition', () => {
+  const { validatePosition, resolveCompetition, validateMetric } = require('./config');
+
+  assert.equal(validatePosition('FW'), 'FW');
+  assert.equal(validatePosition('mf, fw'), 'MF,FW');
+  assert.equal(validatePosition('FW_INVALID'), null);
+  assert.equal(validatePosition('GK,DF,MF'), null);
+
+  assert.equal(resolveCompetition('epl'), 'eng Premier League');
+  assert.equal(resolveCompetition('a'), null);
+  assert.equal(resolveCompetition('nonexistent-league'), null);
+
+  assert.equal(validateMetric('xg_90'), 'xG_90');
+  assert.equal(validateMetric('gls_minus_xg'), 'Gls_minus_xG');
+
+  const records2425 = dataLoader.loadSeason('2024-2025');
+  assert.deepEqual(pool(records2425, { competition: 'nonexistent-league' }), []);
+});
+
+test('similarPlayers endpoint accepts n param and returns metrics_used and pool_size', async () => {
+  const app = require('../server');
+  const server = app.listen(0);
+  const { port } = server.address();
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  try {
+    const res = await fetch(`${baseUrl}/api/players/${encodeURIComponent('Harry Kane')}/similar?season=2024-2025&n=4`);
+    assert.equal(res.status, 200);
+    const json = await res.json();
+    assert.equal(json.success, true);
+    assert.equal(json.data.similar_players.length, 4);
+    assert.ok(Array.isArray(json.data.metrics_used) && json.data.metrics_used.length >= 2);
+    assert.ok(typeof json.data.pool_size === 'number' && json.data.pool_size > 50);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+

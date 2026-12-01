@@ -38,8 +38,35 @@ const PORT = Number(process.env.PORT) || 3000;
 const HOST = '0.0.0.0';
 const FRONTEND_BUILD_DIR = path.join(ROOT_DIR, 'frontend', 'build');
 
-app.use(cors());
-app.use(express.json({ limit: '16mb' }));
+const LOCAL_DEV_ORIGINS = new Set([
+  'http://localhost:3000',
+  'http://127.0.0.1:3000',
+  'http://localhost:3001',
+  'http://127.0.0.1:3001',
+]);
+
+const configuredCors = (process.env.CORS_ORIGINS || '')
+  .split(',')
+  .map((o) => o.trim())
+  .filter(Boolean);
+
+if (process.env.NODE_ENV === 'production' && (configuredCors.length === 0 || configuredCors.includes('*'))) {
+  console.warn('[PitchPulse] CORS_ORIGINS unset or wildcard in production; restricting CORS to local dev origins.');
+}
+
+app.use(
+  cors({
+    origin(origin, callback) {
+      if (!origin) return callback(null, true);
+      if (process.env.NODE_ENV !== 'production') return callback(null, true);
+      if (configuredCors.length > 0 && !configuredCors.includes('*')) {
+        return callback(null, configuredCors.includes(origin));
+      }
+      return callback(null, LOCAL_DEV_ORIGINS.has(origin));
+    },
+  })
+);
+app.use(express.json({ limit: '256kb' }));
 
 function cleanForJson(obj) {
   if (typeof obj === 'number') {
@@ -113,6 +140,8 @@ try {
 
 const api = express.Router();
 const scatterRangeCache = new Map();
+const MAX_SCATTER_RANGE_CACHE = 128;
+const metadataCache = new Map();
 
 // --- META ROUTES ---
 api.get('/health', (req, res) => {
@@ -145,6 +174,10 @@ api.get('/metadata', (req, res) => {
     targetSeason = check.season;
   }
 
+  if (metadataCache.has(targetSeason)) {
+    return sendSuccess(res, metadataCache.get(targetSeason));
+  }
+
   const manifest = seasonService.getSeasonManifest(targetSeason) || {};
   const policy = seasonService.getQuarantinePolicy(targetSeason);
   const records = dataLoader.getRecords(targetSeason);
@@ -154,7 +187,7 @@ api.get('/metadata', (req, res) => {
   const totalTeams = new Set(records.map((r) => r.Squad).filter(Boolean)).size;
   const totalComps = new Set(records.map((r) => r.Comp).filter(Boolean)).size;
 
-  return sendSuccess(res, {
+  const metaPayload = {
     season: targetSeason,
     dataset_name:
       manifest.display_name || `Big 5 European Leagues Player Statistics ${targetSeason.replace('-', '/')}`,
@@ -176,7 +209,9 @@ api.get('/metadata', (req, res) => {
     disclaimer:
       manifest.disclaimer ||
       "Player-level aggregates covering Europe's top 5 leagues. Records represent individual spells per club.",
-  });
+  };
+  metadataCache.set(targetSeason, metaPayload);
+  return sendSuccess(res, metaPayload);
 });
 
 api.get('/metrics', (req, res) => sendSuccess(res, METRIC_DEFINITIONS));
@@ -212,11 +247,11 @@ api.post('/seasons/active', (req, res) => {
   }
 
   try {
-    const newActive = seasonService.setActiveSeason(validated);
-    dataLoader.loadSeason(newActive);
+    dataLoader.loadSeason(validated);
     return sendSuccess(res, {
-      message: `Active season set to '${newActive}'`,
-      active_season: newActive,
+      message: `Season '${validated}' preloaded for client session`,
+      active_season: validated,
+      client_scoped: true,
     });
   } catch (err) {
     return sendError(res, err.message, 404, 'ERR_SEASON_NOT_FOUND');
@@ -369,7 +404,10 @@ api.get('/charts/scatter/range', (req, res) => {
   const competition = req.query.competition || null;
   const cacheKey = JSON.stringify([xMetric, yMetric, position, competition, minMinutes]);
   if (scatterRangeCache.has(cacheKey)) {
-    return sendSuccess(res, scatterRangeCache.get(cacheKey));
+    const cached = scatterRangeCache.get(cacheKey);
+    scatterRangeCache.delete(cacheKey);
+    scatterRangeCache.set(cacheKey, cached);
+    return sendSuccess(res, cached);
   }
 
   const seasons = seasonService.listSeasons();
@@ -428,7 +466,10 @@ api.get('/charts/scatter/range', (req, res) => {
     y: buildRange(yMetric, yValues, ySeasons),
     filters: { position, competition, min_minutes: minMinutes },
   };
-  if (scatterRangeCache.size >= 128) scatterRangeCache.clear();
+  if (scatterRangeCache.size >= MAX_SCATTER_RANGE_CACHE) {
+    const oldestKey = scatterRangeCache.keys().next().value;
+    if (oldestKey !== undefined) scatterRangeCache.delete(oldestKey);
+  }
   scatterRangeCache.set(cacheKey, payload);
   return sendSuccess(res, payload);
 });
@@ -794,7 +835,7 @@ api.get('/players/:playerId/similar', (req, res) => {
   const player = dataLoader.getById(req.params.playerId, targetSeason);
   if (!player) return sendError(res, `Player with ID '${req.params.playerId}' not found`, 404, 'ERR_NOT_FOUND');
 
-  const parsedK = parseInt(req.query.k || '5', 10);
+  const parsedK = parseInt(req.query.k || req.query.n || '5', 10);
   const k = Number.isNaN(parsedK) ? 5 : Math.max(1, Math.min(20, parsedK));
   const parsedMin = parseInt(req.query.min_minutes || '270', 10);
   const minMinutes = Number.isNaN(parsedMin) ? 270 : Math.max(0, parsedMin);
@@ -815,6 +856,8 @@ api.get('/players/:playerId/similar', (req, res) => {
         Pos: player.Pos,
       },
       count: similar.length,
+      pool_size: similar.pool_size ?? peerPool.length,
+      metrics_used: similar.metrics_used ?? [],
       similar_players: similar,
     },
     { season: targetSeason }
