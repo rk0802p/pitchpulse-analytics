@@ -96,11 +96,15 @@ function App() {
     saveSavedCompare(compareList);
   }, [compareList]);
 
+  const activeSeasonRef = React.useRef(activeSeason);
+  activeSeasonRef.current = activeSeason;
+
   // Sync hash changes with navigation and hydrate deep-linked profile / explorer / compare
   useEffect(() => {
     let cancelled = false;
 
     const handleHashChange = () => {
+      const currentSeason = activeSeasonRef.current;
       const rawHash = window.location.hash;
       const { tab, param, query } = parseHash(rawHash);
 
@@ -113,7 +117,7 @@ function App() {
         }
         setCurrentTab('profile');
         api
-          .getPlayer(rawParam, activeSeason)
+          .getPlayer(rawParam, currentSeason)
           .then((pRes) => {
             if (cancelled) return;
             const raw = pRes?.data?.raw_record;
@@ -129,34 +133,34 @@ function App() {
                 Pos: iden.position,
                 Age: iden.age,
                 Min: iden.minutes,
-                season: activeSeason,
+                season: currentSeason,
               });
             } else {
-              setSelectedPlayer({ Player: rawParam, season: activeSeason });
+              setSelectedPlayer({ Player: rawParam, season: currentSeason });
             }
           })
           .catch(() => {
             if (cancelled) return;
             api
-              .getPlayers({ season: activeSeason, search: rawParam, limit: 1 })
+              .getPlayers({ season: currentSeason, search: rawParam, limit: 1 })
               .then((res) => {
                 if (cancelled) return;
                 const p = res?.data?.[0] || res?.[0];
                 if (p) {
                   setSelectedPlayer(p);
                 } else {
-                  setSelectedPlayer({ Player: rawParam, season: activeSeason });
+                  setSelectedPlayer({ Player: rawParam, season: currentSeason });
                 }
               })
               .catch(() => {
-                if (!cancelled) setSelectedPlayer({ Player: rawParam, season: activeSeason });
+                if (!cancelled) setSelectedPlayer({ Player: rawParam, season: currentSeason });
               });
           });
       } else if (tab === 'explorer') {
         setCurrentTab('explorer');
         if (rawHash.includes('?')) {
           const parsed = parseExplorerQuery(query);
-          if (parsed.season && parsed.season !== activeSeason) {
+          if (parsed.season && parsed.season !== currentSeason) {
             setActiveSeason(parsed.season);
           }
           if (parsed.q !== undefined) setSearchQuery(parsed.q);
@@ -173,8 +177,8 @@ function App() {
         setCurrentTab('compare');
         if (rawHash.includes('?')) {
           const parsed = parseCompareQuery(query);
-          const targetSeason = parsed.season || activeSeason;
-          if (parsed.season && parsed.season !== activeSeason) {
+          const targetSeason = parsed.season || currentSeason;
+          if (parsed.season && parsed.season !== currentSeason) {
             setActiveSeason(parsed.season);
           }
           const sig = `${targetSeason}:${parsed.ids.join(',')}`;
@@ -204,7 +208,7 @@ function App() {
       cancelled = true;
       window.removeEventListener('hashchange', handleHashChange);
     };
-  }, [activeSeason]);
+  }, []);
 
   // Keep Explorer URL hash in sync with active filters (via replaceState to avoid hashchange loops)
   useEffect(() => {
@@ -302,18 +306,6 @@ function App() {
               ? res
               : [];
         setSquadsList(list);
-      })
-      .catch(() => {});
-
-    api
-      .getPlayers({ season: activeSeason, limit: 500, sort_by: 'Min', order: 'desc' })
-      .then((res) => {
-        if (cancelled) return;
-        if (res?.success && Array.isArray(res.data)) {
-          setAllPlayers(res.data);
-        } else if (Array.isArray(res)) {
-          setAllPlayers(res);
-        }
       })
       .catch(() => {});
 

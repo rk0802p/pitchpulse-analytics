@@ -96,12 +96,12 @@ export const LeaderboardsView = ({
   useEffect(() => {
     if (viewMode !== 'metrics') return;
     setLoading(true);
-    api.getPlayers({
+    api.getLeaderboards({
       season: activeSeason,
       competition: selectedComp,
       position: selectedPos,
       min_minutes: minMinutes,
-      sort_by: queryMetric,
+      metric: queryMetric,
       order: 'desc',
       limit: 20
     })

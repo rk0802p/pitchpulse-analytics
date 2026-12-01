@@ -18,7 +18,7 @@ export default function SimilarPlayers({
   useEffect(() => {
     if (!playerId) return;
     setLoading(true);
-    api.getSimilarPlayers(playerId, { season: activeSeason, n: 8 })
+    api.getSimilarPlayers(playerId, { season: activeSeason, k: 8 })
       .then((res) => {
         const payload = res?.data || res;
         const list = payload?.similar_players || (Array.isArray(payload) ? payload : (payload?.data || []));

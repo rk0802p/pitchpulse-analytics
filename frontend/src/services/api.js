@@ -6,7 +6,7 @@
 const getApiBaseUrl = () => {
   const envUrl = process.env.REACT_APP_API_URL;
   // Unified full-stack deployment serves both the React app and Express /api on the same origin.
-  if (envUrl && envUrl.startsWith('/')) {
+  if (envUrl && (envUrl.startsWith('/') || /^https?:\/\//i.test(envUrl))) {
     return envUrl.replace(/\/+$/, '');
   }
   return '/api';

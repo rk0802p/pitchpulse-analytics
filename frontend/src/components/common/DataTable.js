@@ -38,21 +38,21 @@ export const DataTable = ({
 
   const exportCSV = () => {
     if (!data || data.length === 0) return;
-    const headers = visibleColumns.map(c => `"${c.label}"`).join(",");
-    const rows = data.map(row => 
-      visibleColumns.map(c => {
-        const val = row[c.key];
-        return `"${val !== undefined && val !== null ? val : ''}"`;
-      }).join(",")
+    const escapeCell = (raw) => `"${String(raw ?? '').replace(/"/g, '""')}"`;
+    const headers = visibleColumns.map(c => escapeCell(c.label)).join(",");
+    const rows = data.map(row =>
+      visibleColumns.map(c => escapeCell(row[c.key])).join(",")
     );
-    const csvContent = "data:text/csv;charset=utf-8," + [headers, ...rows].join("\n");
-    const encodedUri = encodeURI(csvContent);
+    const csvContent = [headers, ...rows].join("\n");
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
+    link.setAttribute("href", url);
     link.setAttribute("download", `${title.toLowerCase().replace(/\s+/g, '_')}_ledger.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   return (

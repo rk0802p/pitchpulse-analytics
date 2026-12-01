@@ -79,7 +79,30 @@ export const PlayerProfileView = ({
               if (cancelled) return;
               const payload = pRes?.data || pRes;
               if (payload?.percentiles) {
-                setPercentilesList(Array.isArray(payload.percentiles) ? payload.percentiles : []);
+                const PERCENTILE_META = {
+                  Gls_90: { label: 'Goals / 90', group: 'Scoring' },
+                  xG_90: { label: 'Expected Goals / 90', group: 'Scoring' },
+                  Gls: { label: 'Goals', group: 'Scoring' },
+                  Ast_90: { label: 'Assists / 90', group: 'Creating' },
+                  xAG_90: { label: 'Expected Assisted Goals / 90', group: 'Creating' },
+                  Ast: { label: 'Assists', group: 'Creating' },
+                  PrgC_90: { label: 'Progressive Carries / 90', group: 'Progressing' },
+                  PrgP_90: { label: 'Progressive Passes / 90', group: 'Progressing' },
+                  PrgR_90: { label: 'Progressive Receptions / 90', group: 'Progressing' },
+                  PrgC: { label: 'Progressive Carries', group: 'Progressing' },
+                  PrgP: { label: 'Progressive Passes', group: 'Progressing' },
+                };
+                const rawPct = payload.percentiles;
+                const normalizedPct = Array.isArray(rawPct)
+                  ? rawPct
+                  : Object.entries(rawPct).map(([key, item]) => ({
+                      metric: item?.metric || key,
+                      label: item?.label || PERCENTILE_META[key]?.label || key.replace(/_/g, ' '),
+                      group: item?.group || PERCENTILE_META[key]?.group || 'Performance',
+                      value: item?.value ?? null,
+                      percentile: item?.percentile ?? null,
+                    }));
+                setPercentilesList(normalizedPct);
                 if (payload.peer_sample_size || payload.pool) {
                   setPeerPoolInfo({
                     size: payload.peer_sample_size || payload.pool?.sample_size || 0,

@@ -447,7 +447,7 @@ export const PlayerExplorerView = ({
                       isSortActive ? 'text-[var(--red)] underline decoration-2 underline-offset-4' : 'text-[var(--ink)]'
                     }`}
                   >
-                    <MetricTooltip metricKey={col.label} title={col.tooltip}>
+                    <MetricTooltip metricKey={col.key} title={col.tooltip}>
                       <span className="inline-flex items-center gap-1">
                         {col.label}
                         {isSortActive && <span>{sortOrder === 'asc' ? '▲' : '▼'}</span>}

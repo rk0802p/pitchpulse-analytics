@@ -562,8 +562,6 @@ export default function ScatterPlot({
                     <circle
                       cx={projectPointX(p)}
                       cy={projectPointY(p)}
-                      stroke={getPointColor(p)}
-                      strokeWidth="0.8"
                       r={visualR}
                       fill={fill}
                       fillOpacity={opacity}

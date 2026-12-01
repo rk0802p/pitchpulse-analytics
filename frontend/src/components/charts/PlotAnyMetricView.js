@@ -410,7 +410,10 @@ export default function PlotAnyMetricView({
                 type="text"
                 placeholder="Search player to highlight..."
                 value={searchHighlight}
-                onChange={(e) => setSearchHighlight(e.target.value)}
+                onChange={(e) => {
+                  setSearchHighlight(e.target.value);
+                  setSuggestionIndex(0);
+                }}
                 onKeyDown={(e) => {
                   if (e.key === 'ArrowDown' && suggestions.length) { e.preventDefault(); setSuggestionIndex((suggestionIndex + 1) % suggestions.length); }
                   if (e.key === 'ArrowUp' && suggestions.length) { e.preventDefault(); setSuggestionIndex((suggestionIndex + suggestions.length - 1) % suggestions.length); }

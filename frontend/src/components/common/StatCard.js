@@ -15,7 +15,7 @@ export const StatCard = ({
   const isNegative = deltaType === "negative" || (typeof delta === 'number' && delta < 0);
 
   const formattedVal = metricKey && typeof value === 'number'
-    ? formatMetricValue(metricKey, value)
+    ? formatMetricValue(value)
     : value ?? '—';
 
   return (
