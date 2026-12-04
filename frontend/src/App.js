@@ -1,13 +1,6 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
 import AppLayout from './components/layout/AppLayout';
 import TerraceHomeView from './components/dashboard/TerraceHomeView';
-import LeaderboardsView from './components/leaderboards/LeaderboardsView';
-import ComparisonMatrix from './components/compare/ComparisonMatrix';
-import PlayerProfileView from './components/profile/PlayerProfileView';
-import PlayerExplorerView from './components/explorer/PlayerExplorerView';
-import SquadBrowserView from './components/squad/SquadBrowserView';
-import DataManagementView from './components/data/DataManagementView';
-import PlotAnyMetricView from './components/charts/PlotAnyMetricView';
 import ShortlistDrawer from './components/common/ShortlistDrawer';
 import api from './services/api';
 import {
@@ -27,6 +20,14 @@ import {
   saveSavedCompare,
   getAgeRangeBounds,
 } from './utils/shortlistStore';
+
+const LeaderboardsView = lazy(() => import('./components/leaderboards/LeaderboardsView'));
+const ComparisonMatrix = lazy(() => import('./components/compare/ComparisonMatrix'));
+const PlayerProfileView = lazy(() => import('./components/profile/PlayerProfileView'));
+const PlayerExplorerView = lazy(() => import('./components/explorer/PlayerExplorerView'));
+const SquadBrowserView = lazy(() => import('./components/squad/SquadBrowserView'));
+const DataManagementView = lazy(() => import('./components/data/DataManagementView'));
+const PlotAnyMetricView = lazy(() => import('./components/charts/PlotAnyMetricView'));
 
 function App() {
   // Navigation & View State
@@ -591,8 +592,9 @@ function App() {
         />
       )}
 
-      {/* 2. Player Explorer (Ledger) */}
-      {currentTab === 'explorer' && (
+      <Suspense fallback={<div className="min-h-[600px] border border-[var(--rule)] bg-[var(--panel)]/40 animate-pulse rounded-xs" />}>
+        {/* 2. Player Explorer (Ledger) */}
+        {currentTab === 'explorer' && (
         <PlayerExplorerView
           players={explorerPlayers}
           loading={loadingExplorer}
@@ -731,6 +733,7 @@ function App() {
           onSeasonActivated={handleSwitchSeason}
         />
       )}
+      </Suspense>
 
       {/* Global Slide-Over Scout Shortlist Drawer */}
       <ShortlistDrawer
