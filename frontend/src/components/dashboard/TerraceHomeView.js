@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, lazy, Suspense } from 'react';
 import {
   ArrowRight,
   TrendingUp,
@@ -6,9 +6,10 @@ import {
   Award,
 } from 'lucide-react';
 import StatCard from '../common/StatCard';
-import TopLeagueEfficiencyShowcase from './TopLeagueEfficiencyShowcase';
-import AttackingOutputMatrix from './AttackingOutputMatrix';
 import { formatNumber, formatDecimal, formatGoalsMinusXG } from '../../utils/metricFormatters';
+
+const TopLeagueEfficiencyShowcase = lazy(() => import('./TopLeagueEfficiencyShowcase'));
+const AttackingOutputMatrix = lazy(() => import('./AttackingOutputMatrix'));
 
 const formatAggregateXg = (val) => {
   if (val === null || val === undefined || !Number.isFinite(Number(val))) return '—';
@@ -237,18 +238,20 @@ export const TerraceHomeView = ({
       </section>
 
       {/* 3. Real Top-League & Club Efficiency Showcase (replaces fictional Arsenal vs Chelsea match widget) */}
-      <TopLeagueEfficiencyShowcase
-        leagueEfficiency={leagueEfficiency}
-        clubEfficiency={clubEfficiency}
-        hasXg={hasXg}
-        activeSeason={activeSeason}
-        selectedComp={selectedComp}
-        loading={isLoading}
-        onSelectComp={onSelectComp}
-        onSelectTeam={onSelectTeam}
-        onSelectPlayer={onSelectPlayer}
-        onNavigate={onNavigate}
-      />
+      <Suspense fallback={<div className="min-h-[420px] border border-[var(--rule)] bg-[var(--panel)]/30 rounded-xs animate-pulse" />}>
+        <TopLeagueEfficiencyShowcase
+          leagueEfficiency={leagueEfficiency}
+          clubEfficiency={clubEfficiency}
+          hasXg={hasXg}
+          activeSeason={activeSeason}
+          selectedComp={selectedComp}
+          loading={isLoading}
+          onSelectComp={onSelectComp}
+          onSelectTeam={onSelectTeam}
+          onSelectPlayer={onSelectPlayer}
+          onNavigate={onNavigate}
+        />
+      </Suspense>
 
       {/* 4. Statistical Standouts & Leaders of the Campaign */}
       <section className="border-t-2 border-[var(--ink)] pt-4">
@@ -468,12 +471,14 @@ export const TerraceHomeView = ({
       </section>
 
       {/* 5. Recharts Interactive Attacking Output Matrix (xG vs xAG) */}
-      <AttackingOutputMatrix
-        scatterData={scatterData}
-        scatterMedians={dashboardData?.scatter_medians || null}
-        loading={isLoading}
-        onSelectPlayer={onSelectPlayer}
-      />
+      <Suspense fallback={<div className="min-h-[460px] border border-[var(--rule)] bg-[var(--panel)]/30 rounded-xs animate-pulse" />}>
+        <AttackingOutputMatrix
+          scatterData={scatterData}
+          scatterMedians={dashboardData?.scatter_medians || null}
+          loading={isLoading}
+          onSelectPlayer={onSelectPlayer}
+        />
+      </Suspense>
 
       {/* 6. Finishing Efficiency: Overperformers & Underperformers */}
       <section className="border-t-2 border-[var(--ink)] pt-4">

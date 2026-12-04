@@ -108,11 +108,11 @@ test('computeMedian computes odd, even, and empty medians accurately', () => {
   expect(computeMedian([1, 2, 3, 4])).toBe(2.5);
 });
 
-test('empty or untracked chart data shows unavailable states instead of substitute stats', () => {
+test('empty or untracked chart data shows unavailable states instead of substitute stats', async () => {
   render(<TerraceHomeView dashboardData={emptyDashboardData} activeSeason="2025-2026" />);
 
   expect(screen.getByText(/progressive action metrics .* not tracked or unavailable/i)).toBeInTheDocument();
-  expect(screen.getByText(/expected-goal observations are not available/i)).toBeInTheDocument();
+  expect(await screen.findByText(/expected-goal observations are not available/i)).toBeInTheDocument();
   expect(screen.queryByText('Mohamed Salah')).not.toBeInTheDocument();
   expect(screen.queryByText('Patrik Schick')).not.toBeInTheDocument();
   expect(screen.queryByText('xG Player')).not.toBeInTheDocument();
