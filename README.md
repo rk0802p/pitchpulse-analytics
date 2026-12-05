@@ -164,6 +164,14 @@ cd frontend && CI=true npm test -- --watchAll=false
 
 Vercel packaging intentionally excludes test files, Markdown documentation, XLSX files, and local audit artifacts. CI still checks out and runs repository tests and lint checks. The deployed Express app reads season CSV and JSON metadata from `data/`, as configured in `vercel.json`; XLSX files are source artifacts, not runtime inputs.
 
+### Performance & Benchmarks
+
+- **Code Splitting & Asset Delivery**: Route-level and chart-level `React.lazy()` splitting moves secondary views and Recharts out of the initial bundle (`main.js` reduced from `203.25 kB` to **`93.93 kB` gzipped**), paired with non-blocking `preload` + `display=optional` Google Fonts and `robots.txt`.
+- **Lighthouse (`https://pitchpulse-analytics.vercel.app`)**:
+  - **Desktop**: **99 Performance** (`0.7 s` FCP, `0.8 s` LCP, `10 ms` TBT, `0.022` CLS) · **100 Accessibility** · **100 Best Practices** · **100 SEO**.
+  - **Mobile** (4x CPU / Slow 4G): **71 Performance** (`0.028` CLS) · **100 Accessibility** · **100 Best Practices** · **100 SEO**.
+- **API Compute Latency (Local Express, N=180 requests across 6 endpoints)**: **`5.78 ms` p50** / **`20.85 ms` p95** (`258.5 ms` p50 / `637.6 ms` p95 end-to-end HTTPS on Vercel, N=90).
+
 ---
 
 ## 📄 Licensing & Data Attribution
